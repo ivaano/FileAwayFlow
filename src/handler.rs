@@ -49,6 +49,51 @@ pub async fn handle_rejection(err: reject::Rejection) -> Result<reply::Response,
         return Ok(reply::with_status(json(&json_response), StatusCode::INTERNAL_SERVER_ERROR).into_response());
     }
 
+    if let Some(missing_header) = err.find::<reject::MissingHeader>() {
+        let (message, status_code) = if missing_header.name().eq_ignore_ascii_case("X-API-KEY") {
+            ("Missing API key".to_string(), StatusCode::FORBIDDEN)
+        } else {
+            (missing_header.to_string(), StatusCode::BAD_REQUEST)
+        };
+        let json_response = &GenericResponse {
+            status: "error".to_string(),
+            message,
+        };
+        return Ok(reply::with_status(json(&json_response), status_code).into_response());
+    }
+
+    if let Some(body_error) = err.find::<warp::filters::body::BodyDeserializeError>() {
+        let json_response = &GenericResponse {
+            status: "error".to_string(),
+            message: body_error.to_string(),
+        };
+        return Ok(reply::with_status(json(&json_response), StatusCode::BAD_REQUEST).into_response());
+    }
+
+    if let Some(media_type_error) = err.find::<reject::UnsupportedMediaType>() {
+        let json_response = &GenericResponse {
+            status: "error".to_string(),
+            message: media_type_error.to_string(),
+        };
+        return Ok(reply::with_status(json(&json_response), StatusCode::UNSUPPORTED_MEDIA_TYPE).into_response());
+    }
+
+    if let Some(method_error) = err.find::<reject::MethodNotAllowed>() {
+        let json_response = &GenericResponse {
+            status: "error".to_string(),
+            message: method_error.to_string(),
+        };
+        return Ok(reply::with_status(json(&json_response), StatusCode::METHOD_NOT_ALLOWED).into_response());
+    }
+
+    if err.is_not_found() {
+        let json_response = &GenericResponse {
+            status: "error".to_string(),
+            message: "Not found".to_string(),
+        };
+        return Ok(reply::with_status(json(&json_response), StatusCode::NOT_FOUND).into_response());
+    }
+
     let json_response = &GenericResponse {
         status: "error".to_string(),
         message: "Unhandled rejection".to_string(),

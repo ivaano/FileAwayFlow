@@ -160,3 +160,89 @@ async fn test_file_move_target_exists() {
     let response_json: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
     assert_eq!(response_json["status"], "error");
 }
+
+#[tokio::test]
+async fn test_missing_api_key() {
+    let api = files_routes();
+    let response = request()
+        .path("/api/files/move")
+        .method("POST")
+        .json(&json!({
+            "sourcePath": "/tmp/source.txt",
+            "targetPath": "/tmp/target.txt"
+        }))
+        .reply(&api)
+        .await;
+
+    assert_eq!(response.status(), 403);
+    let response_json: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+    assert_eq!(response_json["status"], "error");
+    assert_eq!(response_json["message"], "Missing API key");
+}
+
+#[tokio::test]
+async fn test_file_move_missing_field() {
+    let api = files_routes();
+    let response = request()
+        .path("/api/files/move")
+        .method("POST")
+        .header("X-API-KEY", "123456")
+        .json(&json!({
+            "sourcePath": "/tmp/source.txt",
+            "target_path": "/tmp/target.txt"
+        }))
+        .reply(&api)
+        .await;
+
+    assert_eq!(response.status(), 400);
+    let response_json: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+    assert_eq!(response_json["status"], "error");
+    assert!(response_json["message"].as_str().unwrap().contains("missing field `targetPath`"));
+}
+
+#[tokio::test]
+async fn test_file_copy_invalid_json() {
+    let api = files_routes();
+    let response = request()
+        .path("/api/files/copy")
+        .method("POST")
+        .header("X-API-KEY", "123456")
+        .header("content-type", "application/json")
+        .body("{\"sourcePath\": ")
+        .reply(&api)
+        .await;
+
+    assert_eq!(response.status(), 400);
+    let response_json: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+    assert_eq!(response_json["status"], "error");
+}
+
+#[tokio::test]
+async fn test_file_move_wrong_method() {
+    let api = files_routes();
+    let response = request()
+        .path("/api/files/move")
+        .method("GET")
+        .header("X-API-KEY", "123456")
+        .reply(&api)
+        .await;
+
+    assert_eq!(response.status(), 405);
+    let response_json: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+    assert_eq!(response_json["status"], "error");
+}
+
+#[tokio::test]
+async fn test_unknown_path() {
+    let api = files_routes();
+    let response = request()
+        .path("/api/files/rename")
+        .method("POST")
+        .header("X-API-KEY", "123456")
+        .reply(&api)
+        .await;
+
+    assert_eq!(response.status(), 404);
+    let response_json: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+    assert_eq!(response_json["status"], "error");
+}
